@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
+  <title>Study Dashboard</title>
+  <meta name="description" content="Deadlines, timetable, grades and exam revision in one offline-first dashboard.">
+  <meta name="theme-color" content="#0a0b0f">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Study">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#/home">
+        <img src="icons/icon.svg" alt="" width="32" height="32">
+        <span>Study<b>Dash</b></span>
+      </a>
+      <nav class="side-nav" id="side-nav" aria-label="Main"></nav>
+      <div class="side-foot" id="side-foot"></div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <h1 id="page-title">Home</h1>
+        <div class="top-actions">
+          <button type="button" class="sync-pill" id="sync-pill" data-action="sync-now" title="Sync status"></button>
+          <a href="#/settings" class="icon-btn only-mobile" id="settings-link" aria-label="Settings"></a>
+        </div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+
+    <nav class="bottombar" id="bottom-nav" aria-label="Main"></nav>
+  </div>
+
+  <dialog id="modal" aria-modal="true"></dialog>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Study Dashboard needs JavaScript turned on.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
