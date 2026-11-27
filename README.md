@@ -32,7 +32,11 @@ icons/                 app icons (SVG + PNG, including maskable and Apple touch 
 
 ## Your starting data
 
-`private/my-study-data.json` holds your modules, Alimiyyah subjects, classes, deadlines and exams. `.gitignore` keeps the `private/` folder **out of the repo**, so never upload it to the public app repo. To load it, open the app → **Settings → Backup → Import backup** → pick that file → **Replace**. Once sync is on, your other devices get it automatically.
+Your real data now lives in the private `study-data` repo (`data.json`), and every device syncs from there. `.gitignore` keeps the local `private/` folder **out of this public repo**, so never upload it.
+
+`private/restore-settings.json` holds only your settings: term dates, year weightings and Alimiyyah dates. If they ever get lost, import it with **Settings → Backup → Import backup → Merge**. It contains no modules, so it can't create duplicates. For a full backup, use **Settings → Backup → Export backup**.
+
+Settings sync field by field: a setting you change on one device wins over an older value on another, and a new device's untouched defaults never overwrite real values.
 
 ## Deploy to GitHub Pages
 

@@ -106,8 +106,43 @@ export function remove(coll, id) {
 }
 
 export function updateSettings(changes) {
-  state.settings = { ...state.settings, ...changes, updatedAt: Date.now() };
+  const now = Date.now();
+  const ts = { ...settingsTimes(state.settings) };
+  for (const k of Object.keys(changes)) ts[k] = now; // per-field stamps so devices merge settings one field at a time
+  state.settings = { ...state.settings, ...changes, _ts: ts, updatedAt: now };
   commit();
+}
+
+const SETTINGS_META = new Set(['updatedAt', '_ts']);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * When each settings field was last set. Older data has no per-field stamps: there, a field still at its
+ * default counts as never set (time 0), so a fresh device's untouched defaults can't overwrite real values.
+ */
+function settingsTimes(s) {
+  if (s?._ts) return s._ts;
+  const d = defaultSettings();
+  const out = {};
+  for (const k of Object.keys(s || {})) {
+    if (SETTINGS_META.has(k)) continue;
+    out[k] = same(s[k], d[k]) ? 0 : (s.updatedAt || 0);
+  }
+  return out;
+}
+
+function mergeSettings(a, b) {
+  const ta = settingsTimes(a), tb = settingsTimes(b);
+  const out = { ...a }, ts = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (SETTINGS_META.has(k)) continue;
+    const x = ta[k] || 0, y = tb[k] || 0;
+    if (y > x || (!(k in a) && k in b)) out[k] = b[k];
+    ts[k] = Math.max(x, y);
+  }
+  out._ts = ts;
+  out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
+  return out;
 }
 
 export function resetAll() {
@@ -126,7 +161,7 @@ export function merge(a, b) {
   const out = {
     schema: 1,
     updatedAt: Math.max(a.updatedAt, b.updatedAt),
-    settings: (b.settings.updatedAt || 0) > (a.settings.updatedAt || 0) ? b.settings : a.settings,
+    settings: mergeSettings(a.settings, b.settings),
     tombstones: tomb,
   };
   for (const c of COLLECTIONS) {

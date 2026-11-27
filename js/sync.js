@@ -69,6 +69,7 @@ async function apiError(res) {
 async function getFile(cfg, path) {
   const res = await fetch(`${contentUrl(cfg, path)}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers: headers(cfg), cache: 'no-store' });
   if (res.status === 404) return null;
+  if (res.status === 409) return null; // GitHub: "Git Repository is empty" (no commits yet); the first PUT creates it
   if (!res.ok) throw await apiError(res);
   const j = await res.json();
   if (j.content == null || j.encoding !== 'base64') {
@@ -85,7 +86,7 @@ async function putFile(cfg, path, text, sha, message) {
   if (sha) body.sha = sha;
   const put = (b) => fetch(contentUrl(cfg, path), { method: 'PUT', headers: headers(cfg, true), body: JSON.stringify(b) });
   let res = await put(body);
-  if (!res.ok && !sha && (res.status === 404 || res.status === 422)) {
+  if (!res.ok && !sha && [404, 409, 422].includes(res.status)) {
     // A brand-new repo with no commits has no branch yet: create the first file on the default branch instead.
     const { branch, ...noBranch } = body;
     const retry = await put(noBranch);

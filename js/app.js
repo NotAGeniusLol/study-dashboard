@@ -12,7 +12,7 @@ import { buildICS, parseICS, moodleToTasks } from './ics.js';
 import { initSync, syncNow, getConfig, setConfig, onStatus, testConfig } from './sync.js';
 import { icon, toast, openModal, closeModal, initModal, openForm, confirmDialog } from './ui.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.3';
 
 const ROUTES = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -1206,9 +1206,17 @@ function start() {
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration failed', err));
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        // installed iPhone apps can stay open for days: check for a new version whenever the app comes to the front
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      })
+      .catch((err) => console.warn('SW registration failed', err));
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) toast('A new version is ready', { action: 'Reload', onAction: () => location.reload(), ms: 15000 });
+      if (!hadController) return;
+      const busy = $('#modal').open || document.activeElement?.closest?.('#view form');
+      if (busy) toast('A new version is ready', { action: 'Reload', onAction: () => location.reload(), ms: 15000 });
+      else location.reload();
     });
   }
 
