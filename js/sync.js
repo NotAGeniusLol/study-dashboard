@@ -83,7 +83,14 @@ async function getFile(cfg, path) {
 async function putFile(cfg, path, text, sha, message) {
   const body = { message, content: b64encode(text), branch: cfg.branch };
   if (sha) body.sha = sha;
-  const res = await fetch(contentUrl(cfg, path), { method: 'PUT', headers: headers(cfg, true), body: JSON.stringify(body) });
+  const put = (b) => fetch(contentUrl(cfg, path), { method: 'PUT', headers: headers(cfg, true), body: JSON.stringify(b) });
+  let res = await put(body);
+  if (!res.ok && !sha && (res.status === 404 || res.status === 422)) {
+    // A brand-new repo with no commits has no branch yet: create the first file on the default branch instead.
+    const { branch, ...noBranch } = body;
+    const retry = await put(noBranch);
+    if (retry.ok) res = retry;
+  }
   if (!res.ok) throw await apiError(res);
   return (await res.json()).content.sha;
 }
@@ -117,7 +124,15 @@ export async function testConfig(cfg) {
   const res = await fetch(repoUrl(cfg), { headers: headers(cfg), cache: 'no-store' });
   if (!res.ok) throw await apiError(res);
   const j = await res.json();
-  return { private: j.private, defaultBranch: j.default_branch, canPush: j.permissions ? !!j.permissions.push : null, empty: j.size === 0 };
+  // GitHub reports size 0 for tiny repos (e.g. just a README), so check for the branch instead of trusting size.
+  const br = await fetch(`${repoUrl(cfg)}/branches/${encodeURIComponent(cfg.branch)}`, { headers: headers(cfg), cache: 'no-store' });
+  let branchExists = br.ok;
+  let empty = false;
+  if (!branchExists) {
+    const list = await fetch(`${repoUrl(cfg)}/branches?per_page=1`, { headers: headers(cfg), cache: 'no-store' });
+    empty = list.ok && (await list.json()).length === 0;
+  }
+  return { private: j.private, defaultBranch: j.default_branch, canPush: j.permissions ? !!j.permissions.push : null, branchExists, empty };
 }
 
 let running = null;

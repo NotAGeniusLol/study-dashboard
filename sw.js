@@ -5,7 +5,7 @@
    - Cache-first for icons/images.
    - Never touches cross-origin requests (GitHub API sync goes straight to the network). */
 
-const VERSION = 'v1.0.1';
+const VERSION = 'v1.0.2';
 const CACHE = `study-dash-${VERSION}`;
 const SHELL = [
   './',

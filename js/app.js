@@ -1053,7 +1053,12 @@ const FORMS = {
       if (!info.private && !(await confirmDialog(`${cfg.owner}/${cfg.repo} is PUBLIC. Anyone could read your grades and deadlines. Use it anyway?`, { ok: 'Use public repo', tone: 'danger' }))) {
         btn.disabled = false; btn.textContent = 'Connect & sync'; return;
       }
-      if (info.empty) toast('The repo is empty. If sync fails, add a README on GitHub first.', { tone: 'warn', ms: 6000 });
+      // wrong branch name in a repo that has commits (e.g. "master"): switch to the repo's real default branch
+      if (!info.branchExists && !info.empty && info.defaultBranch && info.defaultBranch !== cfg.branch) {
+        toast(`Branch “${cfg.branch}” not found; using “${info.defaultBranch}” instead.`, { tone: 'warn', ms: 6000 });
+        cfg.branch = info.defaultBranch;
+      }
+      // a genuinely empty repo is fine: the first sync creates data.json
       setConfig(cfg);
       await syncNow();
       toast(syncStatus.state === 'ok' ? 'Connected and synced' : 'Saved, but sync had a problem (see status)', { tone: syncStatus.state === 'ok' ? 'ok' : 'warn' });
