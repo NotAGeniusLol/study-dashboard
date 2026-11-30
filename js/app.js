@@ -10,9 +10,10 @@ import {
 import { moduleStats, neededFor, degreeStats, alimStats, classify, assessmentPct, bookPct, topicPct } from './grades.js';
 import { buildICS, parseICS, moodleToTasks } from './ics.js';
 import { initSync, syncNow, getConfig, setConfig, onStatus, testConfig } from './sync.js';
+import { runsOn, mondayOf, ATT, ABSENCE_LIMIT, attKey, lessonDays, attendanceStats, planPatch } from './schedule.js';
 import { icon, toast, openModal, closeModal, initModal, openForm, confirmDialog } from './ui.js';
 
-const VERSION = '1.0.3';
+const VERSION = '1.1.0';
 
 const ROUTES = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -25,7 +26,7 @@ const ROUTES = [
 
 let route = 'home';
 let track = localStorage.getItem('sd-track') || 'all';
-const ui = { ttDay: isoWeekday(new Date()), showDone: false, moduleFilter: '' };
+const ui = { ttDay: isoWeekday(new Date()), showDone: false, moduleFilter: '', ttWeek: 0, ttAll: false, attAll: false };
 let installPrompt = null;
 let syncStatus = { state: 'off' };
 
@@ -58,25 +59,16 @@ function nextColor(trackName) {
   return PALETTE.find((c) => !used.has(c)) || PALETTE[S().modules.length % PALETTE.length];
 }
 
-function termRangeFor(m) {
-  const st = S().settings;
-  if (m?.track === 'alim') return [parseLocal(st.alim.start), parseLocal(st.alim.end)];
-  const { s1, s2 } = st.semesters;
-  if (String(m?.semester) === '1') return [parseLocal(s1.start), parseLocal(s1.end)];
-  if (String(m?.semester) === '2') return [parseLocal(s2.start), parseLocal(s2.end)];
-  return [parseLocal(s1.start), parseLocal(s2.end || s1.end)];
-}
-function classRunsOn(c, day) {
-  const [a, b] = termRangeFor(moduleById(c.moduleId));
-  if (a && day < startOfDay(a)) return false;
-  if (b && day > addDays(startOfDay(b), 1)) return false;
-  return true;
-}
+const dayNote = (iso) => (track === 'uni' ? '' : S().settings.alimNotes?.[iso] || '');
 
 const trackSwitch = () => `<div class="seg" role="tablist" aria-label="Show">${[['all', 'All'], ['uni', 'Uni'], ['alim', 'Alimiyyah']]
   .map(([v, l]) => `<button type="button" role="tab" aria-selected="${track === v}" class="${track === v ? 'on' : ''}" data-action="set-track" data-v="${v}">${l}</button>`).join('')}</div>`;
 
-const viewHead = (actions = '') => `<div class="view-head">${trackSwitch()}<div class="actions">${actions}</div></div>`;
+const portalLink = () => {
+  const url = safeUrl(S().settings.alimPortal);
+  return url && track === 'alim' ? `<a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('link')} DAI app</a>` : '';
+};
+const viewHead = (actions = '') => `<div class="view-head">${trackSwitch()}<div class="actions">${portalLink()}${actions}</div></div>`;
 const emptyState = (title, text, buttons = '') => `<div class="empty card"><h3>${title}</h3><p class="muted">${text}</p><div class="actions">${buttons}</div></div>`;
 const bar = (pct, cls = '') => `<div class="bar ${cls}"><span style="width:${clamp(pct || 0, 0, 100).toFixed(1)}%"></span></div>`;
 
@@ -205,7 +197,7 @@ function viewHome() {
   // today
   const dow = isoWeekday(now);
   const nowMin = hour * 60 + now.getMinutes();
-  const today = s.classes.filter((c) => +c.day === dow && inTrack(c) && classRunsOn(c, startOfDay(now))).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const today = s.classes.filter((c) => inTrack(c) && runsOn(s, c, now)).sort((a, b) => toMin(a.start) - toMin(b.start));
   const todayHTML = today.length ? `<ul class="list">${today.map((c) => {
     const m = moduleById(c.moduleId);
     const live = nowMin >= toMin(c.start) && nowMin < toMin(c.end);
@@ -222,7 +214,7 @@ function viewHome() {
   const alimMods = track !== 'uni' ? s.modules.filter((m) => m.track === 'alim' && (m.books || []).length) : [];
 
   html += `<div class="grid-2">
-    <section class="card"><header class="card-head"><h3>Today · ${DAYS_LONG[dow]}</h3><a href="#/timetable" class="link">Timetable ${icon('chevron')}</a></header>${todayHTML}</section>
+    <section class="card"><header class="card-head"><h3>Today · ${DAYS_LONG[dow]}</h3><a href="#/timetable" class="link">Timetable ${icon('chevron')}</a></header>${dayNote(todayISO()) ? `<p class="notice warn">${icon('alert')} ${esc(dayNote(todayISO()))}</p>` : ''}${todayHTML}</section>
     <section class="card"><header class="card-head"><h3>Coming up</h3><a href="#/deadlines" class="link">All deadlines ${icon('chevron')}</a></header>
       ${upcoming.length ? `<ul class="tasks">${upcoming.map((t) => taskRow(t, { compact: true })).join('')}</ul>` : '<p class="muted sm">Nothing due in the next two weeks.</p>'}</section>
     <section class="card"><header class="card-head"><h3>Exam countdown</h3><a href="#/revision" class="link">Revision ${icon('chevron')}</a></header>
@@ -269,13 +261,24 @@ function computeLanes(cls) {
 }
 
 function viewTimetable() {
-  const cls = S().classes.filter(inTrack);
+  const every = S().classes.filter(inTrack);
   let html = viewHead(`<button class="btn ghost" data-action="export-ics">${icon('calendar')}<span class="hide-sm"> Export .ics</span></button>
     <button class="btn primary" data-action="add-class">${icon('plus')} Add class</button>`);
-  if (!cls.length) {
+  if (!every.length) {
     return html + emptyState('No classes yet', S().modules.length ? 'Add your weekly lectures, seminars and Alimiyyah durūs. Uni and Alimiyyah show together so clashes stand out.' : 'Add a module or subject first, then its classes.',
       S().modules.length ? `<button class="btn primary" data-action="add-class">${icon('plus')} Add class</button>` : `<button class="btn primary" data-action="add-module" data-track="uni">${icon('plus')} Add module</button>`);
   }
+  const monday = addDays(mondayOf(new Date()), ui.ttWeek * 7);
+  const dateOf = (d) => addDays(monday, d - 1);
+  const cls = ui.ttAll ? every : every.filter((c) => runsOn(S(), c, dateOf(+c.day)));
+  const range = `${fmtDate(monday)} – ${fmtDate(dateOf(7), { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  html += `<div class="tt-week"><span class="seg"><button type="button" data-action="tt-week" data-v="-1" aria-label="Previous week">‹</button>
+    <button type="button" data-action="tt-week" data-v="0">This week</button><button type="button" data-action="tt-week" data-v="1" aria-label="Next week">›</button></span>
+    <b>${ui.ttAll ? 'Every class' : range}</b><button type="button" class="link" data-action="tt-all">${ui.ttAll ? 'Back to week view' : 'Show every class'}</button></div>`;
+  const notes = ui.ttAll ? [] : [1, 2, 3, 4, 5, 6, 7].map((d) => [d, dayNote(isoDate(dateOf(d)))]).filter(([, n]) => n);
+  // the same note on neighbouring days reads as one range
+  const runs = notes.reduce((acc, [d, n]) => { const p = acc[acc.length - 1]; if (p && p.n === n && p.to === d - 1) p.to = d; else acc.push({ n, from: d, to: d }); return acc; }, []);
+  if (runs.length) html += `<p class="notice warn">${icon('calendar')}<span>${runs.map((r) => `<b>${DAYS[r.from]}${r.to > r.from ? `–${DAYS[r.to]}` : ''}:</b> ${esc(r.n)}`).join(' · ')}</span></p>`;
   const days = [1, 2, 3, 4, 5];
   if (cls.some((c) => +c.day === 6)) days.push(6);
   if (cls.some((c) => +c.day === 7)) days.push(7);
@@ -283,7 +286,7 @@ function viewTimetable() {
   const maxH = Math.max(17, ...cls.map((c) => Math.ceil(toMin(c.end) / 60)));
   const span = (maxH - minH) * 60;
   const lanes = computeLanes(cls);
-  const today = isoWeekday(new Date());
+  const today = ui.ttWeek === 0 || ui.ttAll ? isoWeekday(new Date()) : 0;
   const clashes = Object.values(lanes).filter((l) => l.clash).length;
 
   const block = (c) => {
@@ -291,16 +294,16 @@ function viewTimetable() {
     const l = lanes[c.id] || { lane: 0, lanes: 1 };
     const top = ((toMin(c.start) - minH * 60) / span) * 100;
     const h = Math.max(2, ((toMin(c.end) - toMin(c.start)) / span) * 100);
-    return `<button type="button" class="tt-block ${l.clash ? 'clash' : ''} ${m?.track === 'alim' ? 'alim' : ''}" data-action="edit-class" data-id="${c.id}"
+    return `<button type="button" class="tt-block ${l.clash && !ui.ttAll ? 'clash' : ''} ${m?.track === 'alim' ? 'alim' : ''}" data-action="edit-class" data-id="${c.id}"
       style="--c:${safeColor(m?.color)};top:${top}%;height:${h}%;left:${(l.lane / l.lanes) * 100}%;width:${100 / l.lanes}%">
       <b>${esc(m?.code || m?.name || 'Class')}</b><span>${esc(c.start)}–${esc(c.end)}</span>${c.room ? `<span>${esc(c.room)}</span>` : ''}${c.kind ? `<span class="k">${esc(c.kind)}</span>` : ''}</button>`;
   };
 
   const hours = [];
   for (let h = minH; h < maxH; h++) hours.push(h);
-  html += clashes ? `<p class="notice warn">${icon('alert')} ${clashes} classes overlap. They’re outlined in red.</p>` : '';
+  html += clashes && !ui.ttAll ? `<p class="notice warn">${icon('alert')} ${clashes} classes overlap. They’re outlined in red.</p>` : '';
   html += `<div class="tt-desktop card"><div class="tt-grid" style="--rows:${maxH - minH};--cols:${days.length}">
-    <div class="tt-corner"></div>${days.map((d) => `<div class="tt-head ${d === today ? 'today' : ''}">${DAYS[d]}</div>`).join('')}
+    <div class="tt-corner"></div>${days.map((d) => `<div class="tt-head ${d === today ? 'today' : ''}">${DAYS[d]}${ui.ttAll ? '' : ` ${dateOf(d).getDate()}`}</div>`).join('')}
     <div class="tt-times">${hours.map((h) => `<span style="top:${((h - minH) * 60 / span) * 100}%">${pad2(h)}:00</span>`).join('')}</div>
     ${days.map((d) => `<div class="tt-col ${d === today ? 'today' : ''}">${cls.filter((c) => +c.day === d).map(block).join('')}</div>`).join('')}
   </div></div>`;
@@ -311,13 +314,35 @@ function viewTimetable() {
     ${dayCls.length ? `<ul class="list card">${dayCls.map((c) => {
       const m = moduleById(c.moduleId);
       const l = lanes[c.id] || {};
-      return `<li class="cls ${l.clash ? 'clash' : ''}" style="--c:${safeColor(m?.color)}" data-action="edit-class" data-id="${c.id}" role="button" tabindex="0">
+      return `<li class="cls ${l.clash && !ui.ttAll ? 'clash' : ''}" style="--c:${safeColor(m?.color)}" data-action="edit-class" data-id="${c.id}" role="button" tabindex="0">
         <span class="time">${esc(c.start)}<small>${esc(c.end)}</small></span><span class="stripe"></span>
         <div><b>${esc(modLabel(m))}</b><small class="muted">${esc([c.kind, c.room].filter(Boolean).join(' · '))}</small></div>
-        ${l.clash ? `<span class="badge err">${icon('alert')} Clash</span>` : chip(m)}</li>`;
+        ${l.clash && !ui.ttAll ? `<span class="badge err">${icon('alert')} Clash</span>` : chip(m)}</li>`;
     }).join('')}</ul>` : `<p class="muted card pad">Nothing on ${DAYS_LONG[ui.ttDay]}.</p>`}
   </div>`;
   return html;
+}
+
+// ---------- ATTENDANCE ----------
+function attendanceCard() {
+  const s = S();
+  const all = lessonDays(s, new Date());
+  if (!all.length) return '';
+  const at = attendanceStats(s, new Date());
+  const left = ABSENCE_LIMIT - at.absences;
+  const line = (label, g) => `<div class="yr"><span>${label}<small>${g.present + g.late} attended · ${g.excused} excused · ${g.unmarked} not filled in</small></span><b>${fmtPct(g.rate, 0)}</b></div>`;
+  const shown = ui.attAll ? all : all.slice(0, 8);
+  return `<section class="card attendance"><header class="card-head"><h3>Attendance</h3><span class="${left < 0 ? 'danger-txt' : left <= 1 ? 'warn-txt' : 'muted'} sm">${at.absences} unexcused absence${at.absences === 1 ? '' : 's'} · ${left < 0 ? 'over the limit of 3' : left === 0 ? 'at the limit of 3' : `${left} left before the limit`}</span></header>
+    <div class="degree-years">${line('Sundays', at.onsite)}${line('Online', at.online)}</div>
+    <p class="muted sm">Your own record. Percentages cover only the days you’ve filled in and leave out excused days, so they can differ from the institute’s.</p>
+    <ul class="att-list">${shown.map((d) => {
+      const day = parseLocal(d);
+      const v = s.settings[attKey(d)] || '';
+      const label = fmtDate(day, { weekday: 'short', day: 'numeric', month: 'short' });
+      return `<li><span>${esc(label)}<small class="muted"> ${isoWeekday(day) === 7 ? 'On site' : 'Online'}</small></span>
+        <select data-change="attendance" data-d="${d}" data-focus-key="att-${d}" aria-label="Attendance ${esc(label)}"><option value="">Not filled in</option>${Object.entries(ATT).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select></li>`;
+    }).join('')}</ul>
+    ${all.length > 8 ? `<button type="button" class="link" data-action="att-all">${ui.attAll ? 'Show fewer' : `Show all ${all.length} lesson days`}</button>` : ''}</section>`;
 }
 
 // ---------- DEADLINES ----------
@@ -446,6 +471,7 @@ function viewGrades() {
         <div class="degree-main"><span class="eyebrow">Overall average</span><span class="degree-num">${fmtPct(al.avg)}</span>
           <small class="muted">${al.marked} of ${al.subjects} subject${al.subjects === 1 ? '' : 's'} with marks${al.bookPct != null ? ` · kutub ${Math.round(al.bookPct)}% covered` : ''}</small></div>
       </div>`;
+    html += attendanceCard();
     html += alimMods.length ? `<div class="mods">${alimMods.map(moduleCard).join('')}</div>`
       : emptyState('No Alimiyyah subjects yet', 'Add subjects like Nahw, Sarf, Fiqh or Aqeedah, with the kutub you’re studying and how each is marked.', `<button class="btn primary" data-action="add-module" data-track="alim">${icon('plus')} Add subject</button>`);
     if (track === 'all' && alimMods.length) html += `<button class="btn ghost" data-action="add-module" data-track="alim">${icon('plus')} Add Alimiyyah subject</button>`;
@@ -668,6 +694,7 @@ function editClass(id) {
   const firstMod = modulesFor(track)[0] || S().modules[0];
   openForm({
     title: c ? 'Edit class' : 'New class',
+    intro: c?.dates?.length ? `Runs on ${c.dates.length} set dates. Changing the day makes it weekly instead.` : '',
     fields: [
       { name: 'moduleId', label: 'Module / subject', type: 'select', value: c?.moduleId || firstMod.id, options: moduleOptions(null, { allowNone: false }), required: true },
       { name: 'day', label: 'Day', type: 'select', half: true, value: c?.day || ui.ttDay || 1, options: [1, 2, 3, 4, 5, 6, 7].map((d) => ({ value: d, label: DAYS_LONG[d] })) },
@@ -678,7 +705,9 @@ function editClass(id) {
     ],
     onSubmit: (v) => {
       if (toMin(v.end) <= toMin(v.start)) { toast('End time must be after the start', { tone: 'warn' }); return false; }
-      upsert('classes', { ...(c || {}), ...v, day: +v.day });
+      const rec = { ...(c || {}), ...v, day: +v.day };
+      if (c?.dates && rec.day !== +c.day) delete rec.dates;
+      upsert('classes', rec);
       ui.ttDay = +v.day;
     },
     onDelete: c ? () => { remove('classes', c.id); toast('Class removed'); } : null,
@@ -931,8 +960,8 @@ function onboarding() {
 async function importJSON() {
   const f = await pickFile('.json,application/json');
   if (!f) return;
-  let data;
-  try { data = normalize(JSON.parse(f.text)); } catch { toast('That file isn’t valid JSON', { tone: 'warn' }); return; }
+  let data, raw;
+  try { raw = JSON.parse(f.text); if (raw?.kind === 'study-patch') { importPatch(raw); return; } data = normalize(raw); } catch { toast('That file isn’t valid JSON', { tone: 'warn' }); return; }
   openModal(`<div class="modal-body"><header class="modal-head"><h2>Import backup</h2><button type="button" class="icon-btn" data-close>${icon('x')}</button></header>
     <p>The backup has ${data.modules.length} modules/subjects, ${data.tasks.length} deadlines and ${data.classes.length} classes.</p>
     <p class="muted sm"><b>Merge</b> keeps the newest version of each item. <b>Replace</b> makes this device match the file exactly.</p>
@@ -944,10 +973,32 @@ async function importJSON() {
   });
 }
 
+function importPatch(raw) {
+  let plan;
+  try { plan = planPatch(S(), raw); } catch (e) { toast(e.message, { tone: 'warn' }); return; }
+  if (!plan.summary.length) { toast('Already up to date', { tone: 'ok' }); return; }
+  openModal(`<div class="modal-body"><header class="modal-head"><h2>${esc(raw.title || 'Update')}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
+    <p>This changes ${plan.summary.length} things. Marks, deadlines, exams and flashcards are kept.</p>
+    <ul class="patch-list">${plan.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-action="export-json">${icon('download')} Save backup first</button><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn primary" id="patch-go">Apply</button></div></div>`, {
+    onMount: (el) => el.querySelector('#patch-go').addEventListener('click', () => {
+      const p = planPatch(S(), raw); // plan again: a sync may have landed while this was open
+      if (p.modules.length) upsertMany('modules', p.modules);
+      if (p.classes.length) upsertMany('classes', p.classes);
+      if (Object.keys(p.settings).length) updateSettings(p.settings);
+      closeModal();
+      toast('Update applied', { tone: 'ok' });
+    }),
+  });
+}
+
 // ---------- actions ----------
 const ACTIONS = {
   'set-track': (el) => { track = el.dataset.v; localStorage.setItem('sd-track', track); render(); },
   'tt-day': (el) => { ui.ttDay = +el.dataset.v; render(); },
+  'tt-week': (el) => { const v = +el.dataset.v; ui.ttAll = false; ui.ttWeek = v ? ui.ttWeek + v : 0; render(); },
+  'tt-all': () => { ui.ttAll = !ui.ttAll; render(); },
+  'att-all': () => { ui.attAll = !ui.attAll; render(); },
   'add-module': (el) => editModule(null, el.dataset.track || (track === 'alim' ? 'alim' : 'uni')),
   'edit-module': (el) => editModule(el.dataset.id),
   'add-class': () => editClass(null),
@@ -1094,6 +1145,7 @@ function bindEvents() {
     switch (el.dataset.change) {
       case 'filter-module': ui.moduleFilter = el.value; render(); break;
       case 'show-done': ui.showDone = el.checked; render(); break;
+      case 'attendance': updateSettings({ [attKey(el.dataset.d)]: el.value }); break;
       case 'score': {
         const m = moduleById(el.dataset.m);
         if (!m) return;

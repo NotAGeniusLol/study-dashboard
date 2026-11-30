@@ -97,3 +97,9 @@ python -m http.server 8765
 ```
 
 Then open <http://localhost:8765>. The service worker needs `http://localhost` or HTTPS; opening `index.html` directly as a file works, but without offline support.
+
+## Dated lessons, attendance and update files
+
+- A class can carry a list of set dates, so breaks and alternating weeks show correctly in Today, the timetable and the calendar export. Other classes repeat weekly within their term.
+- Attendance (Grades → Alimiyyah) is your own record, kept per lesson day.
+- **Settings → Import backup** also accepts `study-patch` files. They update existing subjects by name, list every change first, and are safe to import twice. Keep them in `private/`.

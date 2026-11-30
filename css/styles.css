@@ -520,3 +520,13 @@ dialog[open] { animation: pop .16s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* week picker, attendance, update preview */
+.tt-week { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.att-list, .patch-list { list-style: none; margin: 0; padding: 0; }
+.attendance { margin-bottom: 18px; }
+.att-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.att-list select { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 4px 8px; }
+.patch-list { max-height: 300px; overflow: auto; font-size: 13.5px; }
+.patch-list li { padding: 5px 0; border-top: 1px solid var(--line); }
+.danger-txt { color: var(--danger); font-weight: 700; }

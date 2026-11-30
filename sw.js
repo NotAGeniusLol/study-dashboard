@@ -5,7 +5,7 @@
    - Cache-first for icons/images.
    - Never touches cross-origin requests (GitHub API sync goes straight to the network). */
 
-const VERSION = 'v1.0.3';
+const VERSION = 'v1.1.0';
 const CACHE = `study-dash-${VERSION}`;
 const SHELL = [
   './',
@@ -17,6 +17,7 @@ const SHELL = [
   './js/grades.js',
   './js/progress.js',
   './js/ics.js',
+  './js/schedule.js',
   './js/util.js',
   './js/ui.js',
   './manifest.webmanifest',

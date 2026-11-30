@@ -1,5 +1,6 @@
 // .ics calendar export (deadlines, exams, weekly classes) and Moodle calendar import.
 import { parseLocal, isoDateTime, isoWeekday, addDays } from './util.js';
+import { termRange } from './schedule.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const icsLocal = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
@@ -11,17 +12,6 @@ function fold(line) {
   const parts = [];
   for (let i = 0; i < line.length; i += 73) parts.push((i ? ' ' : '') + line.slice(i, i + 73));
   return parts.join('\r\n');
-}
-
-function termRange(state, mod) {
-  if (mod?.track === 'alim') {
-    const a = state.settings.alim;
-    return [a.start, a.end];
-  }
-  const { s1, s2 } = state.settings.semesters;
-  if (String(mod?.semester) === '2') return [s2.start, s2.end];
-  if (String(mod?.semester) === '1') return [s1.start, s1.end];
-  return [s1.start, s2.end || s1.end];
 }
 
 export function buildICS(state, { track = 'all' } = {}) {
@@ -62,8 +52,12 @@ export function buildICS(state, { track = 'all' } = {}) {
   for (const c of state.classes) {
     const m = modOf(c.moduleId);
     if (!inTrack(m)) continue;
-    const [from, to] = termRange(state, m);
-    const first = parseLocal(from), until = parseLocal(to);
+    if (Array.isArray(c.dates) && c.dates.length) {
+      // set dates: one event each (more widely supported by calendar apps than RDATE)
+      for (const d of c.dates) event(`${c.id}-${d}`, parseLocal(`${d}T${c.start}`), parseLocal(`${d}T${c.end}`), `${label(m) || 'Class'}${c.kind ? ` · ${c.kind}` : ''}`, { location: c.room });
+      continue;
+    }
+    const [first, until] = termRange(state, m);
     if (!first || !until || !c.start || !c.end) { skipped++; continue; }
     let day = first;
     while (isoWeekday(day) !== +c.day) day = addDays(day, 1);
