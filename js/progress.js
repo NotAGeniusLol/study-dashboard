@@ -66,7 +66,7 @@ export function progressMarkdown(state) {
 
   // ---- Deadlines ----
   const upcoming = state.tasks
-    .filter((t) => !t.done && t.due)
+    .filter((t) => t.kind !== 'todo' && !t.done && t.due)
     .map((t) => ({ t, d: parseLocal(t.due) }))
     .filter(({ d }) => d && dayDiff(now, d) <= 14)
     .sort((a, b) => a.d - b.d);
@@ -91,7 +91,7 @@ export function progressMarkdown(state) {
     L.push('');
   }
 
-  const done = state.tasks.filter((t) => t.done).length;
+  const done = state.tasks.filter((t) => t.kind !== 'todo' && t.done).length;
   L.push(`---\n${done} deadline(s) completed · ${state.modules.length} module(s)/subject(s) tracked.`);
   return L.join('\n') + '\n';
 }

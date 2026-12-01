@@ -17,6 +17,7 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
+    { "name": "To-do", "url": "./#/todo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Deadlines", "url": "./#/deadlines", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Grades", "url": "./#/grades", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Revision", "url": "./#/revision", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }

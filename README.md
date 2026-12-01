@@ -4,6 +4,7 @@ A study dashboard for **university** and **Alimiyyah** in one place. It's an ins
 
 - **Home**: term progress ("Week 7 of 12") for uni and for the Alimiyyah year, projected degree, Alimiyyah average, what's due, the next exam, today's classes, and kutub progress.
 - **Timetable**: a weekly grid on desktop and a day view on phones. Uni and Alimiyyah classes appear together, and clashes are outlined in red.
+- **To-do**: Today / Upcoming / All / Done, split into University, Alimiyyah, Career and Life, with types, descriptions, priorities, subtasks, quick add (`Read ch 4 tomorrow 5pm p1 #EC2015 @reading`) and reminders. The app can't alert you while it's closed, so reminders can be added to your phone's calendar.
 - **Deadlines**: overdue / today / this week / later, checklists inside each deadline, links, and **Moodle calendar import**.
 - **Grades**: UK percentages with First / 2:1 / 2:2 / Third, credit-weighted year averages, year weightings for the degree projection, and "you need X% on the rest for a First". Alimiyyah marks show as raw score and percentage (42/50 · 84%).
 - **Revision**: exam countdowns, topic and memorisation checklists, kutub (book) progress, and flashcards with spaced repetition. Arabic text displays right-to-left.
@@ -25,6 +26,8 @@ js/store.js            data model, local storage, merge logic for sync
 js/sync.js             GitHub sync (data.json + PROGRESS.md)
 js/grades.js           grade maths (UK classification, Alimiyyah averages)
 js/ics.js              calendar export + Moodle .ics import
+js/todo.js             to-do logic (quick add, reminders)
+js/todo-view.js        to-do page and forms
 js/progress.js         builds PROGRESS.md
 js/ui.js, js/util.js   UI helpers
 icons/                 app icons (SVG + PNG, including maskable and Apple touch icon)

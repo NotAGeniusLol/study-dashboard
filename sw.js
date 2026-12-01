@@ -5,7 +5,7 @@
    - Cache-first for icons/images.
    - Never touches cross-origin requests (GitHub API sync goes straight to the network). */
 
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const CACHE = `study-dash-${VERSION}`;
 const SHELL = [
   './',
@@ -18,6 +18,8 @@ const SHELL = [
   './js/progress.js',
   './js/ics.js',
   './js/schedule.js',
+  './js/todo.js',
+  './js/todo-view.js',
   './js/util.js',
   './js/ui.js',
   './manifest.webmanifest',
@@ -73,6 +75,13 @@ async function cacheFirst(request) {
   if (res && res.ok) cache.put(request, res.clone());
   return res;
 }
+
+// tapping a reminder brings the app to the front
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || './', self.registration.scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow(url))));
+});
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;

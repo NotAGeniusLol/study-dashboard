@@ -530,3 +530,33 @@ dialog[open] { animation: pop .16s ease-out; }
 .patch-list { max-height: 300px; overflow: auto; font-size: 13.5px; }
 .patch-list li { padding: 5px 0; border-top: 1px solid var(--line); }
 .danger-txt { color: var(--danger); font-weight: 700; }
+
+/* to-do */
+.todo-quick { margin-bottom: 4px; }
+.todo-hint { margin: 0 2px 12px; }
+.todo-bar select { max-width: 200px; }
+.todo .tick.p1 { border-color: var(--danger); }
+.todo .tick.p2 { border-color: var(--warn); }
+.todo .tick.p3 { border-color: var(--upper); }
+.todo-notes { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.todo-type { border: 1px solid var(--line-2); border-radius: 6px; padding: 0 6px; font-weight: 600; }
+.todo.child { margin-left: 30px; }
+.todo-fold .ic { transition: transform .15s; }
+.todo-fold.on .ic { transform: rotate(90deg); }
+.group-title .link { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.todo-list { padding: 4px 6px; margin-bottom: 10px; }
+.todo-list-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+.todo-list-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-list-head .danger-txt { margin-left: auto; white-space: nowrap; }
+.todo-list-head .todo-fold { display: flex; }
+.todo-sub { margin: 10px 10px 2px; font-size: 12.5px; color: var(--muted); }
+.todo-areas { max-width: 100%; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 480px) {
+  .todo-areas { width: 100%; }
+  .todo-areas button { flex: 1 1 auto; padding: 7px 4px; font-size: 13px; }
+  .todo-bar .seg { width: 100%; }
+  .todo-bar .seg button { flex: 1; padding: 7px 4px; }
+  .todo-bar select { flex: 1; min-width: 0; }
+}
+.field.gone { display: none; }

@@ -3,11 +3,11 @@ import { parseLocal, isoDateTime, isoWeekday, addDays } from './util.js';
 import { termRange } from './schedule.js';
 
 const pad = (n) => String(n).padStart(2, '0');
-const icsLocal = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-const icsUTC = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-const escText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+export const icsLocal = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+export const icsUTC = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+export const escText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
-function fold(line) {
+export function fold(line) {
   if (line.length <= 74) return line;
   const parts = [];
   for (let i = 0; i < line.length; i += 73) parts.push((i ? ' ' : '') + line.slice(i, i + 73));
@@ -34,7 +34,7 @@ export function buildICS(state, { track = 'all' } = {}) {
 
   for (const t of state.tasks) {
     const m = modOf(t.moduleId);
-    if (t.done || !inTrack(m)) continue;
+    if (t.kind === 'todo' || t.done || !inTrack(m)) continue;
     const d = parseLocal(t.due);
     if (!d) continue;
     event(t.id, d, new Date(d.getTime() + 15 * 60000), `Due: ${t.title}${m ? ` (${label(m)})` : ''}`, { description: t.notes, alarm: '-P1D' });
@@ -138,7 +138,7 @@ export function moodleToTasks(events, state) {
   const uniMods = state.modules.filter((m) => (m.track || 'uni') === 'uni');
   const byExt = new Map(state.tasks.filter((t) => t.extId).map((t) => [t.extId, t]));
   // tasks added by hand (or seeded) that match a Moodle event by title + due time get linked instead of duplicated
-  const unlinked = state.tasks.filter((t) => !t.extId);
+  const unlinked = state.tasks.filter((t) => !t.extId && t.kind !== 'todo');
   const findManual = (title, due) => unlinked.find((t) => t.due === due && norm(t.title) === norm(title));
   const out = [];
   let skipped = 0, added = 0, updated = 0;

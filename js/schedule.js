@@ -59,7 +59,7 @@ const low = (s) => String(s || '').toLowerCase();
 
 export function planPatch(state, p) {
   if (p?.kind !== 'study-patch') throw new Error('Not a study-patch file');
-  const modules = [], classes = [], settings = {}, summary = [], ids = {};
+  const modules = [], classes = [], tasks = [], settings = {}, summary = [], ids = {};
 
   for (const m of p.modules || []) {
     if (!ID.test(m.id)) throw new Error('Bad module id in file');
@@ -97,5 +97,17 @@ export function planPatch(state, p) {
     settings[k] = v;
     summary.push(k === 'alimNotes' ? 'Add break, exam and event dates' : 'Add the portal shortcut');
   }
-  return { modules, classes, settings, summary };
+  // to-dos are only ever added: ones already here, or deleted since, are left alone
+  const counts = new Map();
+  for (const t of p.todos || []) {
+    if (!ID.test(t.id) || (t.parentId && !ID.test(t.parentId)) || (t.date && !DATE.test(t.date))) throw new Error('Bad to-do in file');
+    if (state.tasks.some((x) => x.id === t.id) || state.tombstones?.[t.id]) continue;
+    const { module, ...rest } = t;
+    const m = module && state.modules.find((x) => low(x.code) === low(module) || low(x.name) === low(module));
+    tasks.push({ notes: '', time: '', remind: '', priority: 4, done: false, parentId: '', track: 'uni', ...rest, kind: 'todo', moduleId: m?.id || '' });
+    const where = m ? m.code || m.name : { alim: 'Alimiyyah', career: 'Career', life: 'Life' }[t.track] || 'University';
+    counts.set(where, (counts.get(where) || 0) + 1);
+  }
+  for (const [where, n] of counts) summary.push(`Add ${n} to-do${n === 1 ? '' : 's'}: ${where}`);
+  return { modules, classes, tasks, settings, summary };
 }

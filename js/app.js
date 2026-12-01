@@ -11,12 +11,15 @@ import { moduleStats, neededFor, degreeStats, alimStats, classify, assessmentPct
 import { buildICS, parseICS, moodleToTasks } from './ics.js';
 import { initSync, syncNow, getConfig, setConfig, onStatus, testConfig } from './sync.js';
 import { runsOn, mondayOf, ATT, ABSENCE_LIMIT, attKey, lessonDays, attendanceStats, planPatch } from './schedule.js';
+import { isDeadline } from './todo.js';
+import { initTodo, viewTodo, homeTodoCard, todoActions, todoForms } from './todo-view.js';
 import { icon, toast, openModal, closeModal, initModal, openForm, confirmDialog } from './ui.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 const ROUTES = [
   { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'todo', label: 'To-do', icon: 'todo' },
   { id: 'timetable', label: 'Timetable', icon: 'timetable' },
   { id: 'deadlines', label: 'Deadlines', icon: 'deadlines' },
   { id: 'grades', label: 'Grades', icon: 'grades' },
@@ -173,7 +176,7 @@ function viewHome() {
 
   html += `<div class="terms">${track !== 'alim' ? termCard('uni') : ''}${track !== 'uni' ? termCard('alim') : ''}</div>`;
 
-  const open = s.tasks.filter((t) => !t.done && inTrack(t));
+  const open = s.tasks.filter((t) => isDeadline(t) && !t.done && inTrack(t));
   const week = open.filter((t) => { const d = parseLocal(t.due); return d && dayDiff(now, d) <= 7; });
   const overdue = open.filter((t) => { const d = parseLocal(t.due); return d && d < now; });
   const exams = upcomingExams();
@@ -215,6 +218,7 @@ function viewHome() {
 
   html += `<div class="grid-2">
     <section class="card"><header class="card-head"><h3>Today · ${DAYS_LONG[dow]}</h3><a href="#/timetable" class="link">Timetable ${icon('chevron')}</a></header>${dayNote(todayISO()) ? `<p class="notice warn">${icon('alert')} ${esc(dayNote(todayISO()))}</p>` : ''}${todayHTML}</section>
+    ${homeTodoCard()}
     <section class="card"><header class="card-head"><h3>Coming up</h3><a href="#/deadlines" class="link">All deadlines ${icon('chevron')}</a></header>
       ${upcoming.length ? `<ul class="tasks">${upcoming.map((t) => taskRow(t, { compact: true })).join('')}</ul>` : '<p class="muted sm">Nothing due in the next two weeks.</p>'}</section>
     <section class="card"><header class="card-head"><h3>Exam countdown</h3><a href="#/revision" class="link">Revision ${icon('chevron')}</a></header>
@@ -351,7 +355,7 @@ function viewDeadlines() {
   const now = new Date();
   const mods = modulesFor(track);
   if (ui.moduleFilter && !mods.some((m) => m.id === ui.moduleFilter)) ui.moduleFilter = '';
-  let tasks = s.tasks.filter(inTrack);
+  let tasks = s.tasks.filter((t) => isDeadline(t) && inTrack(t));
   if (ui.moduleFilter) tasks = tasks.filter((t) => t.moduleId === ui.moduleFilter);
   let html = viewHead(`<button class="btn ghost" data-action="import-moodle">${icon('upload')}<span class="hide-sm"> Moodle import</span></button>
     <button class="btn primary" data-action="add-task">${icon('plus')} Add deadline</button>`);
@@ -963,7 +967,7 @@ async function importJSON() {
   let data, raw;
   try { raw = JSON.parse(f.text); if (raw?.kind === 'study-patch') { importPatch(raw); return; } data = normalize(raw); } catch { toast('That file isn’t valid JSON', { tone: 'warn' }); return; }
   openModal(`<div class="modal-body"><header class="modal-head"><h2>Import backup</h2><button type="button" class="icon-btn" data-close>${icon('x')}</button></header>
-    <p>The backup has ${data.modules.length} modules/subjects, ${data.tasks.length} deadlines and ${data.classes.length} classes.</p>
+    <p>The backup has ${data.modules.length} modules/subjects, ${data.tasks.filter(isDeadline).length} deadlines, ${data.tasks.length - data.tasks.filter(isDeadline).length} to-dos and ${data.classes.length} classes.</p>
     <p class="muted sm"><b>Merge</b> keeps the newest version of each item. <b>Replace</b> makes this device match the file exactly.</p>
     <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn ghost danger" id="imp-replace">Replace</button><button type="button" class="btn primary" id="imp-merge">Merge</button></div></div>`, {
     onMount: (el) => {
@@ -978,13 +982,14 @@ function importPatch(raw) {
   try { plan = planPatch(S(), raw); } catch (e) { toast(e.message, { tone: 'warn' }); return; }
   if (!plan.summary.length) { toast('Already up to date', { tone: 'ok' }); return; }
   openModal(`<div class="modal-body"><header class="modal-head"><h2>${esc(raw.title || 'Update')}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
-    <p>This changes ${plan.summary.length} things. Marks, deadlines, exams and flashcards are kept.</p>
+    <p>This makes ${plan.summary.length} change${plan.summary.length === 1 ? '' : 's'}. Marks, deadlines, exams and flashcards are kept.</p>
     <ul class="patch-list">${plan.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <div class="modal-actions"><button type="button" class="btn ghost" data-action="export-json">${icon('download')} Save backup first</button><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn primary" id="patch-go">Apply</button></div></div>`, {
     onMount: (el) => el.querySelector('#patch-go').addEventListener('click', () => {
       const p = planPatch(S(), raw); // plan again: a sync may have landed while this was open
       if (p.modules.length) upsertMany('modules', p.modules);
       if (p.classes.length) upsertMany('classes', p.classes);
+      if (p.tasks.length) upsertMany('tasks', p.tasks);
       if (Object.keys(p.settings).length) updateSettings(p.settings);
       closeModal();
       toast('Update applied', { tone: 'ok' });
@@ -994,6 +999,7 @@ function importPatch(raw) {
 
 // ---------- actions ----------
 const ACTIONS = {
+  ...todoActions,
   'set-track': (el) => { track = el.dataset.v; localStorage.setItem('sd-track', track); render(); },
   'tt-day': (el) => { ui.ttDay = +el.dataset.v; render(); },
   'tt-week': (el) => { const v = +el.dataset.v; ui.ttAll = false; ui.ttWeek = v ? ui.ttWeek + v : 0; render(); },
@@ -1073,6 +1079,7 @@ const ACTIONS = {
 };
 
 const FORMS = {
+  ...todoForms,
   profile: (fd) => { updateSettings({ name: fd.get('name').trim(), university: fd.get('university').trim(), course: fd.get('course').trim(), currentYear: +fd.get('currentYear') }); toast('Saved', { tone: 'ok' }); },
   uni: (fd) => {
     const st = S().settings;
@@ -1210,7 +1217,7 @@ function applyTheme() {
   $('meta[name=theme-color]').content = st.theme === 'amoled' ? '#000000' : '#0a0b0f';
 }
 
-const VIEWS = { home: viewHome, timetable: viewTimetable, deadlines: viewDeadlines, grades: viewGrades, revision: viewRevision, settings: viewSettings };
+const VIEWS = { home: viewHome, todo: viewTodo, timetable: viewTimetable, deadlines: viewDeadlines, grades: viewGrades, revision: viewRevision, settings: viewSettings };
 
 function render() {
   const active = document.activeElement;
@@ -1236,6 +1243,7 @@ let pendingSyncRender = false;
 function start() {
   initModal();
   bindEvents();
+  initTodo({ track: () => track, render, chip, modLabel, viewHead });
   subscribe((source) => {
     // don't wipe a half-typed form when a background sync lands
     const typing = document.activeElement?.closest?.('#view form, #view input, #view textarea') && source === 'sync';
